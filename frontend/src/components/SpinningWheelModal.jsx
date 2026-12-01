@@ -41,6 +41,8 @@ export default function SpinningWheelModal({
   const [unpaidMembers, setUnpaidMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [spinning, setSpinning] = useState(false);
+  const [drawMode, setDrawMode] = useState('wheel'); // 'wheel' | 'roller'
+  const [rollerNumber, setRollerNumber] = useState('---');
   const [winner, setWinner] = useState(null);
   const [emailSent, setEmailSent] = useState(false);
   const [emailError, setEmailError] = useState('');
@@ -67,7 +69,11 @@ export default function SpinningWheelModal({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || 'Failed to load eligible members');
-        setEligibleMembers(data.eligibleMembers || []);
+        const loadedEligible = data.eligibleMembers || [];
+        setEligibleMembers(loadedEligible);
+        if (loadedEligible.length > 16) {
+          setDrawMode('roller');
+        }
         setTotalMembers(data.totalMembers || 0);
         setApprovedCount(data.approvedCount || 0);
         setUnpaidCount(data.unpaidCount || 0);
@@ -280,6 +286,33 @@ export default function SpinningWheelModal({
       }
 
       const backendWinner = data.winner;
+
+      // Digital Number Roller mode (ideal for 16+ / 50+ members)
+      if (drawMode === 'roller') {
+        const totalSteps = 32;
+        let step = 0;
+        const runStep = () => {
+          step++;
+          if (step < totalSteps) {
+            const randMember =
+              eligibleMembers[Math.floor(Math.random() * eligibleMembers.length)];
+            setRollerNumber(randMember.kuriNumber);
+            const delay = 50 + Math.pow(step / totalSteps, 2) * 260;
+            setTimeout(runStep, delay);
+          } else {
+            setRollerNumber(backendWinner.kuriNumber);
+            setWinner(backendWinner);
+            setEmailSent(data.emailSent);
+            setEmailError(data.emailError || '');
+            fireConfetti();
+            if (onDrawComplete) onDrawComplete(data);
+            setSpinning(false);
+          }
+        };
+        runStep();
+        return;
+      }
+
       const winnerIndex = eligibleMembers.findIndex((m) => m.kuriNumber === backendWinner.kuriNumber);
 
       if (winnerIndex === -1) {
@@ -616,23 +649,67 @@ export default function SpinningWheelModal({
           </div>
         ) : (
           <div className="py-2 flex flex-col items-center">
-            {/* Spinning Wheel Canvas Container */}
-            <div className="relative w-64 h-64 sm:w-80 sm:h-80 flex items-center justify-center my-3">
-              {spinning && (
-                <div className="absolute top-1 right-1 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black shadow-lg animate-pulse tracking-wider">
-                  <span className="w-2 h-2 rounded-full bg-white" />
-                  <span>REC</span>
-                </div>
-              )}
+            {/* Admin Draw Mode Selector (Spinning Wheel vs Digital Number Roller) */}
+            {!winner && (
+              <div className="w-full flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mb-3 text-xs">
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={() => setDrawMode('wheel')}
+                  className={`flex-1 py-2 rounded-xl font-bold transition ${
+                    drawMode === 'wheel'
+                      ? 'bg-indigo-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {lang === 'ml' ? 'സ്പിന്നിംഗ് വീൽ' : 'Spinning Wheel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={() => setDrawMode('roller')}
+                  className={`flex-1 py-2 rounded-xl font-bold transition ${
+                    drawMode === 'roller'
+                      ? 'bg-indigo-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {lang === 'ml' ? 'ഡിജിറ്റൽ നമ്പർ റോളർ (50+)' : 'Digital Roller (50+)'}
+                </button>
+              </div>
+            )}
 
-              {/* High-Resolution HTML5 Canvas Wheel (Recorded via MediaRecorder) */}
-              <canvas
-                ref={canvasRef}
-                width={500}
-                height={500}
-                className="w-full h-full rounded-full shadow-[0_0_40px_rgba(99,102,241,0.25)] border-4 border-slate-300 dark:border-slate-700/80 bg-slate-900 cursor-pointer"
-              />
-            </div>
+            {drawMode === 'wheel' ? (
+              /* Spinning Wheel Canvas Container */
+              <div className="relative w-64 h-64 sm:w-80 sm:h-80 flex items-center justify-center my-3">
+                {spinning && (
+                  <div className="absolute top-1 right-1 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black shadow-lg animate-pulse tracking-wider">
+                    <span className="w-2 h-2 rounded-full bg-white" />
+                    <span>REC</span>
+                  </div>
+                )}
+
+                {/* High-Resolution HTML5 Canvas Wheel (Recorded via MediaRecorder) */}
+                <canvas
+                  ref={canvasRef}
+                  width={500}
+                  height={500}
+                  className="w-full h-full rounded-full shadow-[0_0_40px_rgba(99,102,241,0.25)] border-4 border-slate-300 dark:border-slate-700/80 bg-slate-900 cursor-pointer"
+                />
+              </div>
+            ) : (
+              /* Digital Number Roller Container */
+              <div className="w-full my-3 p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border-2 border-indigo-500/40 shadow-[0_0_40px_rgba(99,102,241,0.25)] text-center">
+                <div className="text-[11px] font-bold uppercase tracking-widest text-indigo-300 mb-2">
+                  {lang === 'ml' ? 'ലക്കി ഡ്രോ നമ്പർ' : 'LUCKY DRAW NUMBER'}
+                </div>
+                <div className="py-5 px-6 rounded-2xl bg-slate-950/80 border border-indigo-500/30 inline-block min-w-[180px]">
+                  <span className="text-5xl sm:text-6xl font-black tracking-widest text-white font-mono">
+                    #{winner ? winner.kuriNumber : rollerNumber}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Info Badge */}
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">

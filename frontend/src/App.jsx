@@ -32,7 +32,8 @@ import {
   Receipt,
   Filter,
   Loader2,
-  RotateCw
+  RotateCw,
+  ArrowLeftRight
 } from 'lucide-react';
 
 import SpinningWheelModal from './components/SpinningWheelModal';
@@ -43,6 +44,7 @@ import CreateGroupModal from './components/CreateGroupModal';
 import EditGroupModal from './components/EditGroupModal';
 import PaymentConfirmModal from './components/PaymentConfirmModal';
 import PaymentDetailsModal from './components/PaymentDetailsModal';
+import ChangeDrawWinnerModal from './components/ChangeDrawWinnerModal';
 import { translations } from './translations';
 import { API_BASE_URL } from './config';
 
@@ -111,6 +113,7 @@ export default function App() {
   const [editingMember, setEditingMember] = useState(null);
   const [selectedPaymentForDetails, setSelectedPaymentForDetails] = useState(null);
   const [paymentConfirmAction, setPaymentConfirmAction] = useState(null); // { payment, action: 'approve' | 'reject' }
+  const [changingDrawWinner, setChangingDrawWinner] = useState(null);
 
   // Payment filters & search
   const [paymentMonthFilter, setPaymentMonthFilter] = useState('ALL');
@@ -1603,33 +1606,57 @@ export default function App() {
                     {/* MOBILE DRAWS CARDS */}
                     <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800/60">
                       {groupDetails.draws?.map((d) => (
-                        <div key={d._id} className="p-4 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <span className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 font-black text-sm flex items-center justify-center flex-shrink-0">
-                              #{d.kuriNumber}
-                            </span>
-                            <div>
-                              <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                                {t.monthNum} #{d.month}
+                        <div key={d._id} className="p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <span className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 font-black text-sm flex items-center justify-center flex-shrink-0">
+                                #{d.kuriNumber}
+                              </span>
+                              <div>
+                                <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                                  {t.monthNum} #{d.month}
+                                </div>
+                                <div className="font-bold text-sm text-slate-900 dark:text-white">
+                                  {d.winnerMemberId?.name || 'Winner'}
+                                </div>
+                                {d.originalKuriNumber && d.originalKuriNumber !== d.kuriNumber && (
+                                  <div className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                                    {t.transferredFromLabel} #{d.originalKuriNumber}
+                                    {d.originalWinnerMemberId?.name ? ` (${d.originalWinnerMemberId.name})` : ''}
+                                  </div>
+                                )}
+                                {d.winnerChangeNote && (
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400 italic">
+                                    {d.winnerChangeNote}
+                                  </div>
+                                )}
+                                <div className="text-[10px] text-slate-400">
+                                  {new Date(d.drawDate).toLocaleDateString(lang === 'ml' ? 'ml-IN' : 'en-US', {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                  })}
+                                </div>
                               </div>
-                              <div className="font-bold text-sm text-slate-900 dark:text-white">
-                                {d.winnerMemberId?.name || 'Winner'}
-                              </div>
-                              <div className="text-[10px] text-slate-400">
-                                {new Date(d.drawDate).toLocaleDateString(lang === 'ml' ? 'ml-IN' : 'en-US', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                })}
-                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <span className="text-xs text-slate-500 block">{t.colPrize}</span>
+                              <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                                ₹{d.prizeAmount?.toLocaleString('en-IN')}
+                              </span>
                             </div>
                           </div>
 
-                          <div className="text-right">
-                            <span className="text-xs text-slate-500 block">{t.colPrize}</span>
-                            <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
-                              ₹{d.prizeAmount?.toLocaleString('en-IN')}
-                            </span>
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setChangingDrawWinner(d)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/30 text-xs font-bold transition"
+                            >
+                              <ArrowLeftRight className="w-3.5 h-3.5" />
+                              <span>{t.changeWinnerBtn}</span>
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -1645,6 +1672,7 @@ export default function App() {
                             <th className="px-5 py-3">{t.colWinnerName}</th>
                             <th className="px-5 py-3">{t.colPrize}</th>
                             <th className="px-5 py-3">{t.colDate}</th>
+                            <th className="px-5 py-3 text-right">{t.actionCol}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
@@ -1658,8 +1686,21 @@ export default function App() {
                                   #{d.kuriNumber}
                                 </span>
                               </td>
-                              <td className="px-5 py-3.5 font-semibold text-slate-900 dark:text-white">
-                                {d.winnerMemberId?.name || 'Unknown'}
+                              <td className="px-5 py-3.5">
+                                <div className="font-semibold text-slate-900 dark:text-white">
+                                  {d.winnerMemberId?.name || 'Unknown'}
+                                </div>
+                                {d.originalKuriNumber && d.originalKuriNumber !== d.kuriNumber && (
+                                  <div className="text-[11px] text-amber-600 dark:text-amber-400 font-medium mt-0.5">
+                                    {t.transferredFromLabel} #{d.originalKuriNumber}
+                                    {d.originalWinnerMemberId?.name ? ` (${d.originalWinnerMemberId.name})` : ''}
+                                  </div>
+                                )}
+                                {d.winnerChangeNote && (
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
+                                    {d.winnerChangeNote}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-5 py-3.5 text-emerald-600 dark:text-emerald-400 font-bold">
                                 ₹{d.prizeAmount?.toLocaleString('en-IN')}
@@ -1670,6 +1711,16 @@ export default function App() {
                                   month: 'short',
                                   day: 'numeric',
                                 })}
+                              </td>
+                              <td className="px-5 py-3.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setChangingDrawWinner(d)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/30 text-xs font-bold transition"
+                                >
+                                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                                  <span>{t.changeWinnerBtn}</span>
+                                </button>
                               </td>
                             </tr>
                           ))}
@@ -1789,6 +1840,19 @@ export default function App() {
             if (selectedPaymentForDetails?._id === paymentId) {
               setSelectedPaymentForDetails(null);
             }
+          }}
+        />
+      )}
+
+      {changingDrawWinner && selectedGroup && (
+        <ChangeDrawWinnerModal
+          draw={changingDrawWinner}
+          members={groupDetails.members}
+          groupName={selectedGroup.name}
+          lang={lang}
+          onClose={() => setChangingDrawWinner(null)}
+          onWinnerChanged={() => {
+            fetchGroupDetails();
           }}
         />
       )}

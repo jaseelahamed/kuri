@@ -32,6 +32,24 @@ const drawSchema = new mongoose.Schema({
     ref: 'User',
     required: true,
   },
+  originalWinnerMemberId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'KuriMember',
+    default: null,
+  },
+  originalKuriNumber: {
+    type: String,
+    default: null,
+  },
+  winnerChangedAt: {
+    type: Date,
+    default: null,
+  },
+  winnerChangeNote: {
+    type: String,
+    trim: true,
+    default: '',
+  },
 });
 
 // A group can only have 1 draw per month

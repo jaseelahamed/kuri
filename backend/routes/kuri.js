@@ -99,6 +99,7 @@ router.get('/:id', protect, async (req, res) => {
       // Admin sees full draws and winner status, and all 3-digit kuriNumbers
       draws = await Draw.find({ groupId: group._id })
         .populate('winnerMemberId', 'name email phone kuriNumber')
+        .populate('originalWinnerMemberId', 'name email phone kuriNumber')
         .sort({ month: -1 });
     } else {
       // Regular members:

@@ -7,6 +7,7 @@ import authRoutes from './routes/auth.js';
 import kuriRoutes from './routes/kuri.js';
 import paymentRoutes from './routes/payment.js';
 import drawRoutes from './routes/draw.js';
+import prizeRequestRoutes from './routes/prizeRequest.js';
 
 dotenv.config();
 
@@ -22,6 +23,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/kuri', kuriRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/draw', drawRoutes);
+app.use('/api/prize-request', prizeRequestRoutes);
 
 // Base route for health check
 app.get('/', (req, res) => {

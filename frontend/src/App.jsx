@@ -33,7 +33,8 @@ import {
   Filter,
   Loader2,
   RotateCw,
-  ArrowLeftRight
+  ArrowLeftRight,
+  HandHeart
 } from 'lucide-react';
 
 import SpinningWheelModal from './components/SpinningWheelModal';
@@ -45,6 +46,7 @@ import EditGroupModal from './components/EditGroupModal';
 import PaymentConfirmModal from './components/PaymentConfirmModal';
 import PaymentDetailsModal from './components/PaymentDetailsModal';
 import ChangeDrawWinnerModal from './components/ChangeDrawWinnerModal';
+import PrizeRequestModal from './components/PrizeRequestModal';
 import { translations } from './translations';
 import { API_BASE_URL } from './config';
 
@@ -102,6 +104,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('members'); // 'members' | 'payments' | 'draws'
   const [groupDetails, setGroupDetails] = useState({ members: [], draws: [], isAdmin: false });
   const [payments, setPayments] = useState([]);
+  const [prizeRequests, setPrizeRequests] = useState([]);
   const [loadingGroup, setLoadingGroup] = useState(false);
 
   // Modals
@@ -114,6 +117,7 @@ export default function App() {
   const [selectedPaymentForDetails, setSelectedPaymentForDetails] = useState(null);
   const [paymentConfirmAction, setPaymentConfirmAction] = useState(null); // { payment, action: 'approve' | 'reject' }
   const [changingDrawWinner, setChangingDrawWinner] = useState(null);
+  const [showPrizeRequestModal, setShowPrizeRequestModal] = useState(false);
 
   // Payment filters & search
   const [paymentMonthFilter, setPaymentMonthFilter] = useState('ALL');
@@ -206,6 +210,15 @@ export default function App() {
       if (resPayments.ok) {
         setPayments(dataPayments);
       }
+
+      // 3. Prize requests (Admin sees all; Member sees only their own)
+      const resRequests = await fetch(`${API_BASE_URL}/api/prize-request/group/${selectedGroup._id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const dataRequests = await resRequests.json();
+      if (resRequests.ok) {
+        setPrizeRequests(dataRequests);
+      }
     } catch (err) {
       console.error('Error fetching group details:', err);
     } finally {
@@ -229,6 +242,29 @@ export default function App() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ remarks }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        fetchGroupDetails();
+      } else {
+        alert(data.message);
+      }
+    } catch (err) {
+      console.error(err);
+      alert(err.message);
+    }
+  };
+
+  // Admin Prize Request Approval / Rejection
+  const handlePrizeRequestAction = async (requestId, action) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/prize-request/${requestId}/${action}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (res.ok) {
@@ -465,7 +501,7 @@ export default function App() {
 
   // --- Main Application View (Header, Groups List OR Specific Group Dashboard) ---
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col transition-colors pb-12">
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col transition-colors pb-24 md:pb-12">
       {/* Top Mobile-Friendly App Header */}
       <header className="glass-panel sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 flex items-center justify-between transition-colors">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -872,10 +908,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Actions & Tabs Bar */}
+            {/* Quick Actions & Tabs Bar (Desktop Tabs + Action Buttons) */}
             <div className="glass-panel p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors">
-              {/* Tabs */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+              {/* Desktop Tabs (Hidden on Mobile; Mobile uses Instagram-style Bottom Nav) */}
+              <div className="hidden md:flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
                 <button
                   onClick={() => setActiveTab('members')}
                   className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
@@ -902,16 +938,33 @@ export default function App() {
                   )}
                 </button>
                 {isAdmin && (
-                  <button
-                    onClick={() => setActiveTab('draws')}
-                    className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                      activeTab === 'draws'
-                        ? 'bg-indigo-600 text-white shadow'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {t.tabDraws} ({groupDetails.draws?.length || 0})
-                  </button>
+                  <>
+                    <button
+                      onClick={() => setActiveTab('draws')}
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+                        activeTab === 'draws'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {t.tabDraws} ({groupDetails.draws?.length || 0})
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('requests')}
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+                        activeTab === 'requests'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{t.tabPrizeRequests}</span>
+                      {prizeRequests.filter((r) => r.status === 'PENDING').length > 0 && (
+                        <span className="w-4 h-4 rounded-full bg-purple-500 text-white font-black text-[10px] flex items-center justify-center">
+                          {prizeRequests.filter((r) => r.status === 'PENDING').length}
+                        </span>
+                      )}
+                    </button>
+                  </>
                 )}
               </div>
 
@@ -924,6 +977,16 @@ export default function App() {
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>{t.actionPayDues}</span>
                 </button>
+
+                {!isAdmin && (
+                  <button
+                    onClick={() => setShowPrizeRequestModal(true)}
+                    className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-xl bg-purple-50 dark:bg-purple-600/30 hover:bg-purple-100 dark:hover:bg-purple-600/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
+                  >
+                    <HandHeart className="w-3.5 h-3.5" />
+                    <span>{t.actionRequestPrize}</span>
+                  </button>
+                )}
 
                 {isAdmin && (
                   <>
@@ -1731,6 +1794,95 @@ export default function App() {
                 )}
               </div>
             )}
+            {/* TAB CONTENT 4: Prize Requests (Admin Only) */}
+            {activeTab === 'requests' && isAdmin && (
+              <div className="glass-panel rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
+                <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t.prizeRequestsAdminTitle}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {t.prizeRequestsAdminSubtitle}
+                  </p>
+                </div>
+
+                {prizeRequests.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
+                    {t.noPrizeRequestsYet}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                    {prizeRequests.map((reqItem, idx) => {
+                      const hasDrawForMonth = groupDetails.draws?.some(
+                        (d) => d.month === reqItem.month
+                      );
+                      return (
+                        <div
+                          key={reqItem._id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-black">
+                                {t.priorityLabel} #{idx + 1}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">
+                                #{reqItem.memberId?.kuriNumber}
+                              </span>
+                              <span className="font-bold text-sm text-slate-900 dark:text-white">
+                                {reqItem.memberId?.name}
+                              </span>
+                              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                • {t.monthNum} #{reqItem.month}
+                              </span>
+                            </div>
+                            {reqItem.reason && (
+                              <p className="text-xs text-slate-600 dark:text-slate-300">
+                                {reqItem.reason}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-slate-400">
+                              {formatDateTime(reqItem.createdAt)}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {reqItem.status === 'PENDING' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePrizeRequestAction(reqItem._id, 'approve')}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                                >
+                                  {hasDrawForMonth ? t.approveAssignWinnerBtn : t.approveRequestBtn}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePrizeRequestAction(reqItem._id, 'reject')}
+                                  className="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-600/30 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-500/30 text-xs font-bold transition"
+                                >
+                                  {t.rejectRequestBtn}
+                                </button>
+                              </>
+                            ) : (
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                  reqItem.status === 'APPROVED'
+                                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {reqItem.status === 'APPROVED' ? t.statusApproved : t.statusRejected}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -1855,6 +2007,112 @@ export default function App() {
             fetchGroupDetails();
           }}
         />
+      )}
+
+      {showPrizeRequestModal && selectedGroup && (
+        <PrizeRequestModal
+          groupId={selectedGroup._id}
+          groupName={selectedGroup.name}
+          currentMonth={selectedGroup.currentMonth}
+          lang={lang}
+          onClose={() => setShowPrizeRequestModal(false)}
+          onRequestSubmitted={() => {
+            fetchGroupDetails();
+          }}
+        />
+      )}
+
+      {/* Mobile Instagram-Style Fixed Bottom Navigation Bar (Only inside a Group) */}
+      {selectedGroup && (
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 dark:bg-slate-950/90 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+          <div className="flex items-center justify-around max-w-md mx-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('members')}
+              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition ${
+                activeTab === 'members'
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Users className="w-5 h-5" />
+              <span className="text-[10px] font-bold">{t.tabMembers}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('payments')}
+              className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition ${
+                activeTab === 'payments'
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Receipt className="w-5 h-5" />
+              {payments.filter((p) => p.status === 'PENDING').length > 0 && (
+                <span className="absolute top-1 right-2 w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[9px] flex items-center justify-center">
+                  {payments.filter((p) => p.status === 'PENDING').length}
+                </span>
+              )}
+              <span className="text-[10px] font-bold">{t.tabPayments}</span>
+            </button>
+
+            {isAdmin ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('draws')}
+                  className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition ${
+                    activeTab === 'draws'
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Trophy className="w-5 h-5" />
+                  <span className="text-[10px] font-bold">{t.tabDraws}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('requests')}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition ${
+                    activeTab === 'requests'
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <HandHeart className="w-5 h-5" />
+                  {prizeRequests.filter((r) => r.status === 'PENDING').length > 0 && (
+                    <span className="absolute top-1 right-2 w-4 h-4 rounded-full bg-purple-500 text-white font-black text-[9px] flex items-center justify-center">
+                      {prizeRequests.filter((r) => r.status === 'PENDING').length}
+                    </span>
+                  )}
+                  <span className="text-[10px] font-bold">{t.tabPrizeRequests}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentModal(true)}
+                  className="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-teal-600 dark:text-teal-400 transition"
+                >
+                  <CreditCard className="w-5 h-5" />
+                  <span className="text-[10px] font-bold">{t.actionPayDues}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPrizeRequestModal(true)}
+                  className="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-purple-600 dark:text-purple-400 transition"
+                >
+                  <HandHeart className="w-5 h-5" />
+                  <span className="text-[10px] font-bold">{t.actionRequestPrize}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </nav>
       )}
     </div>
   );
